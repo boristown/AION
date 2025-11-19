@@ -1,10 +1,10 @@
 <h1 align="center">OpenAI Codex CLI</h1>
 <p align="center">Lightweight coding agent that runs in your terminal</p>
 
-<p align="center"><code>npm i -g @openai/codex</code></p>
+<p align="center"><code>pip install -r requirements.txt</code></p>
 
 > [!IMPORTANT]
-> This is the documentation for the _legacy_ TypeScript implementation of the Codex CLI. It has been superseded by the _Rust_ implementation. See the [README in the root of the Codex repository](https://github.com/openai/codex/blob/main/README.md) for details.
+> The CLI shim is now implemented in **Python 3.12** and delegates to the vendored Rust binary exactly like the prior Node.js wrapper. The user experience and flags remain the same, but installation now happens through `pip`. See the [README in the root of the Codex repository](https://github.com/openai/codex/blob/main/README.md) for details on the underlying Codex engine.
 
 ![Codex demo GIF using: codex "explain this codebase to me"](../.github/demo.gif)
 
@@ -74,11 +74,16 @@ Help us improve by filing issues or submitting PRs (see the section below for ho
 
 ## Quickstart
 
-Install globally:
+Install with Python 3.12 (inside a virtual environment is recommended):
 
 ```shell
-npm install -g @openai/codex
+python3.12 -m venv .venv
+source .venv/bin/activate
+python3.12 -m pip install --upgrade pip
+python3.12 -m pip install -r requirements.txt
 ```
+
+The package exposes the `codex` console script, which locates the platform-specific Codex binary under `vendor/<target-triple>/codex/`. You can override the vendor root with `CODEX_VENDOR_ROOT` if you keep the binaries elsewhere.
 
 Next, set your OpenAI API key as an environment variable:
 
@@ -208,11 +213,9 @@ The hardening mechanism Codex uses depends on your OS:
 | Requirement                 | Details                                                         |
 | --------------------------- | --------------------------------------------------------------- |
 | Operating systems           | macOS 12+, Ubuntu 20.04+/Debian 10+, or Windows 11 **via WSL2** |
-| Node.js                     | **16 or newer** (Node 20 LTS recommended)                       |
+| Python                      | **3.12 or newer**                                               |
 | Git (optional, recommended) | 2.23+ for built-in PR helpers                                   |
 | RAM                         | 4-GB minimum (8-GB recommended)                                 |
-
-> Never run `sudo npm install -g`; fix npm permissions instead.
 
 ---
 
@@ -248,9 +251,10 @@ Run Codex head-less in pipelines. Example GitHub Action step:
 ```yaml
 - name: Update changelog via Codex
   run: |
-    npm install -g @openai/codex
-    export OPENAI_API_KEY="${{ secrets.OPENAI_KEY }}"
-    codex -a auto-edit --quiet "update CHANGELOG for next release"
+      python3.12 -m pip install -r codex-cli/requirements.txt
+      export CODEX_VENDOR_ROOT="$PWD/codex-cli/vendor"
+      export OPENAI_API_KEY="${{ secrets.OPENAI_KEY }}"
+      codex -a auto-edit --quiet "update CHANGELOG for next release"
 ```
 
 Set `CODEX_QUIET_MODE=1` to silence interactive UI noise.
@@ -284,17 +288,16 @@ Below are a few bite-size examples you can copy-paste. Replace the text in quote
 ## Installation
 
 <details open>
-<summary><strong>From npm (Recommended)</strong></summary>
+<summary><strong>From pip (Recommended)</strong></summary>
 
 ```bash
-npm install -g @openai/codex
-# or
-yarn global add @openai/codex
-# or
-bun install -g @openai/codex
-# or
-pnpm add -g @openai/codex
+python3.12 -m venv ~/.venvs/codex
+source ~/.venvs/codex/bin/activate
+python3.12 -m pip install --upgrade pip
+python3.12 -m pip install -r requirements.txt
 ```
+
+You will need the Codex native binary placed under `vendor/<target-triple>/codex/`. If you keep binaries elsewhere, set `CODEX_VENDOR_ROOT` to point to the directory that contains the target triples.
 
 </details>
 
@@ -306,24 +309,16 @@ pnpm add -g @openai/codex
 git clone https://github.com/openai/codex.git
 cd codex/codex-cli
 
-# Enable corepack
-corepack enable
+# Create an isolated environment
+python3.12 -m venv .venv
+source .venv/bin/activate
+python3.12 -m pip install --upgrade pip
 
-# Install dependencies and build
-pnpm install
-pnpm build
+# Install the CLI and its tooling
+python3.12 -m pip install -r requirements.txt
 
-# Linux-only: download prebuilt sandboxing binaries (requires gh and zstd).
-./scripts/install_native_deps.sh
-
-# Get the usage and the options
-node ./dist/cli.js --help
-
-# Run the locally-built CLI directly
-node ./dist/cli.js
-
-# Or link the command globally for convenience
-pnpm link
+# Run the locally installed console script
+codex --help
 ```
 
 </details>
@@ -552,22 +547,10 @@ More broadly we welcome contributions - whether you are opening your very first 
 
 - Create a _topic branch_ from `main` - e.g. `feat/interactive-prompt`.
 - Keep your changes focused. Multiple unrelated fixes should be opened as separate PRs.
-- Use `pnpm test:watch` during development for super-fast feedback.
-- We use **Vitest** for unit tests, **ESLint** + **Prettier** for style, and **TypeScript** for type-checking.
-- Before pushing, run the full test/type/lint suite:
-
-### Git hooks with Husky
-
-This project uses [Husky](https://typicode.github.io/husky/) to enforce code quality checks:
-
-- **Pre-commit hook**: Automatically runs lint-staged to format and lint files before committing
-- **Pre-push hook**: Runs tests and type checking before pushing to the remote
-
-These hooks help maintain code quality and prevent pushing code with failing tests. For more details, see [HUSKY.md](./HUSKY.md).
-
-```bash
-pnpm test && pnpm run lint && pnpm run typecheck
-```
+- Use `python3.12 -m pytest` during development for fast feedback.
+- Keep the runtime free of unnecessary dependencies. The CLI wrapper is intentionally minimal and delegates work to the native bi
+nary.
+- Before pushing, run the full test suite with Python 3.12 to confirm behavior across the platform-detection logic.
 
 - If you have **not** yet signed the Contributor License Agreement (CLA), add a PR comment containing the exact text
 
@@ -577,26 +560,12 @@ pnpm test && pnpm run lint && pnpm run typecheck
 
   The CLA-Assistant bot will turn the PR status green once all authors have signed.
 
-```bash
-# Watch mode (tests rerun on change)
-pnpm test:watch
-
-# Type-check without emitting files
-pnpm typecheck
-
-# Automatically fix lint + prettier issues
-pnpm lint:fix
-pnpm format:fix
-```
-
 ### Debugging
 
-To debug the CLI with a visual debugger, do the following in the `codex-cli` folder:
+To debug the CLI shim in the `codex-cli` folder:
 
-- Run `pnpm run build` to build the CLI, which will generate `cli.js.map` alongside `cli.js` in the `dist` folder.
-- Run the CLI with `node --inspect-brk ./dist/cli.js` The program then waits until a debugger is attached before proceeding. Options:
-  - In VS Code, choose **Debug: Attach to Node Process** from the command palette and choose the option in the dropdown with debug port `9229` (likely the first option)
-  - Go to <chrome://inspect> in Chrome and find **localhost:9229** and click **trace**
+- Run `python3.12 -m codex_cli --help` to ensure the entrypoint resolves and reports missing binaries cleanly.
+- Use the built-in debugger with `python3.12 -m pdb -m codex_cli -- --version` to step through platform detection and process spawning.
 
 ### Writing high-impact code changes
 
@@ -608,7 +577,7 @@ To debug the CLI with a visual debugger, do the following in the `codex-cli` fol
 ### Opening a pull request
 
 - Fill in the PR template (or include similar information) - **What? Why? How?**
-- Run **all** checks locally (`npm test && npm run lint && npm run typecheck`). CI failures that could have been caught locally slow down the process.
+- Run **all** checks locally (`python3.12 -m pytest`). CI failures that could have been caught locally slow down the process.
 - Make sure your branch is up-to-date with `main` and that you have resolved merge conflicts.
 - Mark the PR as **Ready for review** only when you believe it is in a merge-able state.
 
